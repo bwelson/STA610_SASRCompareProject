@@ -1,0 +1,431 @@
+---
+title: "SAS Comparison (610 Final Project)"
+author: "Caden Sauve & Welson Bentum"
+date: "2026-11-08"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: false
+editor_options:
+  chunk_output_type: console
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Getting started: Libraries, Packages and Functions
+
+| Term | Definition |
+|:---|:---|
+| **Library** | A folder where R stores installed packages. When we load a package, R looks for it in its library folders. |
+| **Package** | A collection of related tools for working in R. Most packages contain functions and help pages, and some also include datasets. |
+| **Function** | A reusable piece of code that does a specific job. We call a function by writing its name followed by parentheses. For example, `mean(bmi)` tells R to calculate the average of the values in `bmi`. |
+
+For this presentation, we will use RStudio as our editor. We will write our code in RStudio, and R will run it. 
+
+Developers build packages to help us perform operations like load, summarize, draw, and analyze data. Before we can use a package, we do two things.
+
+1. **Install it** one time with `install.packages("package_name")`.
+2. **Load it** each session with `library(package_name)`.
+
+<br>
+
+It is good practice to load all libraries at the top of your file. This shows which tools your project uses and keeps the file neat. These are the libraries we use in this project.
+
+```{r load-packages}
+#| warning: false
+#| message: false
+
+# Reading in libraries
+library(readr)
+library(tidyverse)
+library(ggplot2)
+library(skimr)
+library(psych)
+library(flextable)
+library(officer)
+library(writexl)
+```
+
+<br>
+
+## Importing our cars dataset in R
+
+Next, we want to import our "cars" dataset from SAS.  We exported the file as a csv and will now upload it into RStudio. The view function opens our dataset as a tab within RStudio, similar to the output tab in SAS.
+
+**Note:** The `~` in the path is a shortcut for the home folder. It helps RStudio find the file.
+
+```{r}
+#| message: false
+cars <- read_csv("cars.csv")
+View(cars)
+```
+
+## Loading other data types
+
+| File type | Function | Package |
+|:------------------------------------|:---------------|:---------|
+| Comma-separated values (.csv) | `read_csv()` | readr |
+| Tab-separated values (.tsv) | `read_tsv()` | readr |
+| Text file (.txt) | `read_delim()` | readr |
+| Excel workbook (.xlsx, .xls) | `read_excel()` | readxl |
+| R data, many objects (.RData, .rda) | `load()` | base R |
+| R data, one object (.rds) | `readRDS()` | base R |
+| SAS dataset (.sas7bdat) | `read_sas()` | haven |
+| SPSS data (.sav) | `read_sav()` | haven |
+| Stata data (.dta) | `read_dta()` | haven |
+| JSON file (.json) | `fromJSON()` | jsonlite |
+| LaTeX file (.tex) | `readLines()` | base R |
+
+**Note 1:** base R means the package is in R already and you don't install it.
+
+**Note 2:** The function `read_csv()`, unlike base R's `read.csv()` converts/replaces missing values with `NA` by default after reading the dataset.
+
+## Viewing, Cleaning and Manipulating loaded data
+### Viewing Data (Similar to PROC UNIVARIATE) 
+Using the `dplyr` library, we can use the `glimpse()` function with our dataset to get a quick idea of what we are working with.
+
+```{r, comment = ""}
+glimpse(cars)
+```
+
+Based on the output from our glimpse function, we have 428 observations and 15 variables.
+
+<br>
+We can also use the r function `head` to view the first n (specified number) of rows. The default is the first 6 rows.
+
+```{r, comment = ""}
+head(cars)
+```
+
+<br>
+To calculates descriptive summary statistics for variables in a dataset in R, we use the `describe` function produced by the package `psych`. This is somewhat like the equivalent of using **PROC MEANS** in SAS. 
+
+**Note:** If a variable is non-numeric (such as a character), the describe function uses label encoding to coerce non numeric variable into numeric and places an asterisk (*) next to them as seen below.
+
+```{r, comment = ""}
+describe(cars)
+```
+
+Using `select` from `tidyverse`, we can add or remove variables that we do not want in the summary statistics for. For example, down below, we will remove the non-numeric variables.
+
+```{r, comment = ""}
+numeric_var_cars <- select(cars, -Make, -Model, -Type, -Origin, -DriveTrain, -MSRP, -Invoice) %>%
+  describe()
+```
+
+Thus, the minus sign (-) attached to a variable name means we want that variable removed (select all variables except the subtracted ones). Omitting (-) means we want that variable included/selected. 
+
+**Note 1:** The `%>%` operator (pipe operator) used here is also from the `tidyverse`and it is used to pass the output of one function directly into the first argument of the next function. You might also see the pipe operator it in this form: `|>`
+
+**Note 2:** The `select` function only works on columns hence wouldn't work if used for row operations. For row operations, we use another `tidyverse` function called `filter`. The operations performed by these functions are what we call *subsetting*. Thus, subsetting basically means keeping only the part of the data we need.
+
+<br>
+
+The `select` function can also be used to remove summary statistic in any column that we don't want to see. For example, we remove the `vars`, `trimmed`, and `mad` summary statistic from our stored summary statistic for numeric output using:
+
+```{r, comment = ""}
+numeric_var_cars %>%
+  select(-vars, -trimmed, -mad)
+```
+
+Some of the output from this section is similar to what is provided in PROC UNIVARIATE from SAS.  Obtaining all of the results provided from PROC UNIVARIATE would require more packages and direct functions to be used, simple R does not have a replacement for the procedure.
+
+## Data Cleaning
+
+Before running any analysis, it is important to investigate and clean datasets to avoid not only getting biased results but also to make sure statistical programming languages like `R`run without throwing errors. 
+
+1. As seen in our data and results from the use of `glimpse()` above, the variables (columns) `MSRP` and `Invoice` are labeled `<chr>` even though these are numerical values. This means R sees them as text, and labels them as one when characters like `#`, `.`, etc are attached to numerical values. We therefore use `parse_number` to strip all these characters and store this dataset as **new_cars**
+
+    ```{r, comment = ""}
+    new_cars <- cars %>%
+      mutate(across(c(MSRP, Invoice), parse_number))
+    head(new_cars)
+    ```
+
+- The function `mutate()` lets you add new columns or change the ones you have, and all your rows stay put. You also get to name the column. If you pick a new name, you get a new column. If you use a name that's already there, the old column gets replaced. 
+
+- The function `across()` lets you do the same thing to several columns in one go, so you don't have to type it out for each one. You just tell it which columns you want and what to do with them. It is usually used inside `mutate()` or `summarise()`.
+
+<br>
+
+2. Check for missing values (`NAs`) 
+    
+    ```{r, comment=""}
+    colSums(is.na(new_cars))  
+    ```
+
+    From the results above, the variable `Cylinders` has two missing entries. We   therefore use the `filter` function from `tidyverse` to take a look at the row containing these two missing entries:
+
+    ```{r, comment=""}
+    new_cars %>%
+      filter(is.na(Cylinders))
+    ```
+    
+    **Note:** Whenever running an analysis in R, most of the functions will give you an option to either include and not include the rows with missing values. This is usually done by setting `na.rm` to either `TRUE` or `FALSE`. The default assignment is `na.rm = FALSE`.
+    
+3. Check for duplicate entries 
+
+    ```{r, comment=""}
+    sum(duplicated(new_cars))
+    ```
+
+- the function duplicated produces a binary `TRUE`, `FALSE` output so `sum` here just produces a single value, telling us the number of duplicate rows, which in this dataset is 0.
+    
+### Data Manipulation
+
+1. Sorting 
+
+    The `arrange()` function is used to sort data in R. Adding `desc()` means we want to sort from largest to smallest.
+    
+    ```{r, comment = ""}
+    new_cars %>%
+      arrange(desc(MSRP)) %>%
+      select(Make, Model, MSRP) %>%
+      head()
+    ```
+
+<br>
+
+2. The `rename()` function is used to change the name of a column. The new name goes on the left of the `=` sign.
+
+    ```{r, comment = ""}
+    new_cars %>%
+      rename(Price = MSRP) %>%
+      select(Make, Model, Price) %>%
+      head()
+    ```
+
+3. Creating and recoding variables
+
+    Here, we use `mutate()`, to create a new variable from existing ones. Example: we calculate the average of city and highway fuel economy.
+    
+    ```{r, comment = ""}
+    new_cars <- new_cars %>%
+      mutate(MPG_Avg = (MPG_City + MPG_Highway) / 2)
+    
+    new_cars %>%
+      select(MPG_City, MPG_Highway, MPG_Avg) %>%
+      head()
+    ```
+
+<br>
+
+- Recoding means turning existing values into new categories. When there are two categories, we use `if_else()`. For instance, we convert the `MSRP` column into category (Yes/No) by using a cutoff amount of 40000. Thus, if entry is greater than 40000, we convert it to `Yes`, else we convert it to `No`.
+
+    ```{r, comment = ""}
+    new_cars <- new_cars %>%
+      mutate(Expensive = if_else(MSRP > 40000, "Yes", "No"))
+    
+    new_cars %>% count(Expensive)
+    ```
+
+<br>
+
+- When there are more than two categories, we use `case_when()`. Here, we group the cars by horsepower as an example.
+    
+    ```{r, comment = ""}
+    new_cars <- new_cars %>%
+      mutate(Power_Group = case_when(
+        Horsepower < 170  ~ "Low",
+        Horsepower < 250  ~ "Medium",
+        Horsepower >= 250 ~ "High"
+      ))
+    
+    new_cars %>% count(Power_Group)
+    ```
+
+**Note:** `case_when()` checks the conditions in order and uses the first one that is true. 
+
+
+## Summary statistics: Similar to PROC MEANS
+
+The base R function `summary()` is a quick starting point. For numeric columns, it reports the minimum, quartiles, median, mean, and maximum, along with missing-value counts when present.
+
+```{r base-summary, comment=""}
+summary(select(new_cars, MSRP, Horsepower, MPG_Highway))
+```
+
+With `summarise()`, we can choose exactly which column statistics to show. Here we summarize price for the entire dataset.
+
+```{r overall-price-summary, comment=""}
+new_cars %>%
+  summarise(
+    N = sum(!is.na(MSRP)),
+    Missing = sum(is.na(MSRP)),
+    Mean = mean(MSRP, na.rm = TRUE),
+    SD = sd(MSRP, na.rm = TRUE),
+    Median = median(MSRP, na.rm = TRUE),
+    Minimum = min(MSRP, na.rm = TRUE),
+    Maximum = max(MSRP, na.rm = TRUE)
+  )
+```
+
+In terms of ease-of-use, PROC MEANS in SAS is easier to set up and obtain clear responses from.  The benefit of using R is often the customization that is offered with it.  PROC MEANS offers one set standard of table that can be slightly altered, but R offers full customization options using the data that we obtained through `summarise()`.  Using packages such as `flextable`, we can create more refined tables.
+
+```{r}
+summary_df <- new_cars %>%
+  summarise(
+    N = sum(!is.na(MSRP)),
+    Missing = sum(is.na(MSRP)),
+    Mean = round(mean(MSRP, na.rm = TRUE), 2),
+    SD = round(sd(MSRP, na.rm = TRUE), 2),
+    Median = round(median(MSRP, na.rm = TRUE), 2),
+    Minimum = round(min(MSRP, na.rm = TRUE), 2),
+    Maximum = round(max(MSRP, na.rm = TRUE), 2)
+  )
+
+flextable(summary_df) %>%
+  bg(part = "header", bg = "#0032A0") %>%
+  color(part = "header", color = "white") %>%
+  bold(part = "header") %>%
+  bg(part = "body", bg = "#E6ECF7") %>%
+  color(part = "body", color = "#111111") %>%
+  border_remove() %>%
+  hline_top(part = "header", border = fp_border(color = "#0032A0", width = 2)) %>%
+  hline_bottom(part = "header", border = fp_border(color = "#0032A0", width = 1.5)) %>%
+  hline_bottom(part = "body", border = fp_border(color = "#0032A0", width = 2)) %>%
+  autofit()
+```
+
+
+### Summaries by group
+
+`group_by()` asks R to calculate the summaries separately for each group. This is similar to using a `CLASS` variable in **PROC MEANS**.
+
+```{r grouped-price-summary, comment=""}
+price_by_origin <- new_cars %>%
+  group_by(Origin) %>%
+  summarise(
+    Rows = n(),
+    N = sum(!is.na(MSRP)),
+    Missing = sum(is.na(MSRP)),
+    Mean = mean(MSRP, na.rm = TRUE),
+    SD = sd(MSRP, na.rm = TRUE),
+    Median = median(MSRP, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+knitr::kable(price_by_origin, digits = 2)
+```
+
+`n()` counts all rows in a group, including rows with a missing price. `.groups = "drop"` removes the grouping after we finish. `kable()` displays the result as a table, rounding the displayed values without changing the stored results.
+
+
+## Plotting with ggplot2 (Similar to PROC SGPLOT)
+
+`ggplot2` is a package, and `ggplot()` is the function that starts the plot. 
+
+### Histogram
+
+```{r price-histogram}
+hs <- ggplot(new_cars, aes(x = MSRP)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "white",
+                 na.rm = TRUE) +
+  labs(title = "Distribution of vehicle prices",
+       x = "Suggested retail price (US dollars)",
+       y = "Number of vehicles") +
+  theme_minimal()
+
+hs
+```
+
+**Note:** `bins = 30` sets the number of intervals, and changing the number of bins can change how the shape looks.
+
+### Boxplot
+
+```{r price-boxplot}
+boxp <- ggplot(new_cars, aes(x = Origin, y = MSRP)) +
+  geom_boxplot(fill = "lightblue", na.rm = TRUE) +
+  labs(title = "Vehicle prices by origin",
+       x = "Origin", y = "Suggested retail price (US dollars)") +
+  theme_minimal()
+
+boxp
+```
+
+
+### Scatterplot
+
+```{r horsepower-scatterplot}
+ggplot(new_cars, aes(x = Horsepower, y = MPG_Highway,
+                            color = Origin)) +
+  geom_point(alpha = 0.7, na.rm = TRUE) +
+  labs(title = "Horsepower and highway fuel economy",
+       x = "Horsepower", y = "Highway fuel economy (MPG)",
+       color = "Origin") +
+  theme_minimal()
+```
+
+**Note:** `color = Origin` assigns colors by category. `alpha = 0.7` makes the points slightly transparent so overlap is easier to see.
+
+
+### Q-Q plot
+
+```{r price-qqplot}
+ggplot(new_cars, aes(sample = MSRP)) +
+  stat_qq(na.rm = TRUE) +
+  stat_qq_line(na.rm = TRUE) +
+  labs(title = "Normal Q-Q plot of vehicle prices",
+       x = "Theoretical normal quantiles",
+       y = "Observed price quantiles") +
+  theme_minimal()
+```
+
+PROC SGPLOT is clearly easier to obtain fast and clean results from minimal amount of coding, but once again the customization options in R can offer some benefit.  For all three plots, a theme was applied (`theme_minimal()`).  In general, R and SAS are both extremely useful options for analyzing data.  Whether a statistician should use one or the other comes down to what they find important in a software.
+
+
+## Exporting data and results from R
+
+Up next, we show how to save/export some of the data we got after cleaning and manipulation. Exporting saves our data or results so we can use them elsewhere.
+
+We will create a folder named `r_output` to keep our exported files together. We first try exporting the two data `cars_cleaned` and `price_by_origin` we created during the cleaning and manipulation stages as CSVs.
+
+```{r export-csv}
+dir.create("r_output", showWarnings = FALSE)
+
+write_csv(cars, "r_output/cars_cleaned.csv")
+write_csv(price_by_origin, "r_output/price_by_origin.csv")
+```
+
+<br>
+
+Next, we try how to export `price_by_origin` again, but this time as an excel file. We use the `writexl` package for this, else, it wouldn't work.
+
+```{r export-excel, eval=FALSE}
+write_xlsx(
+  Price_by_Origin = price_by_origin),
+  path = "r_output/pbo_results.xlsx"
+)
+```
+
+<br>
+
+We can also try to save the `cars_cleaned` data as an RDS file. 
+**NOTE:** RDS is ideal for saving objects that cannot be stored in plain text without losing information, including statistical models, plots, lists, and nested data frames.
+
+
+```{r export-rds}
+saveRDS(cars, "r_output/cars_cleaned.rds")
+```
+
+<br>
+
+Finally, we try to export some of our visualization plots (histogram and boxplots) using `ggsave()`, a function from the package `ggplot`.
+
+```{r export-plothist}
+ggsave("r_output/histo_plot.png", plot = hs, width = 7, height = 4.5, dpi = 300)
+```
+
+<br>
+
+```{r export-plotbox}
+ggsave("r_output/box_plot.png", plot = boxp, width = 7, height = 4.5, dpi = 300)
+```
+
+
+
+
+
